@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -136,22 +137,47 @@ func main() {
 			errorLog.Printf("Failed to accept incoming connection: %v", err)
 			continue // Continue accepting connections
 		}
-
-		// Before use, a handshake must be performed on the incoming
-		// net.Conn.
-		sconn, chans, reqs, err := ssh.NewServerConn(nConn, config)
-		if err != nil {
-			errorLog.Print("failed to handshake", err)
-			continue
-		}
-		infoLog.Printf("Login successful for user: %s from %s", sconn.User(), sconn.RemoteAddr())
-		infoLog.Println("SSH server established")
-
-		// The incoming Request channel must be serviced.
-		// Discard all global out-of-band Requests
-		go ssh.DiscardRequests(reqs)
-		// Accept all channels
-		go handleChannels(chans)
+		// Handle each connection in its own goroutine so that a slow or
+		// stalled handshake never blocks other clients from connecting.
+		go handleConn(nConn, config)
 	}
 
+}
+
+// handshakeTimeout bounds how long a client may take to complete the SSH
+// handshake and authenticate.
+const handshakeTimeout = 30 * time.Second
+
+// handleConn performs the SSH handshake on nConn and serves its channels
+// until the client disconnects.
+func handleConn(nConn net.Conn, config *ssh.ServerConfig) {
+	if err := nConn.SetDeadline(time.Now().Add(handshakeTimeout)); err != nil {
+		errorLog.Printf("Failed to set handshake deadline for %s: %v", nConn.RemoteAddr(), err)
+		nConn.Close()
+		return
+	}
+
+	// Before use, a handshake must be performed on the incoming net.Conn.
+	sconn, chans, reqs, err := ssh.NewServerConn(nConn, config)
+	if err != nil {
+		errorLog.Printf("Failed to handshake with %s: %v", nConn.RemoteAddr(), err)
+		nConn.Close()
+		return
+	}
+	defer sconn.Close()
+
+	// Authenticated: remove the deadline so long transfers and idle
+	// sessions are not cut off.
+	if err := nConn.SetDeadline(time.Time{}); err != nil {
+		errorLog.Printf("Failed to clear deadline for %s: %v", sconn.RemoteAddr(), err)
+		return
+	}
+	infoLog.Printf("Login successful for user: %s from %s", sconn.User(), sconn.RemoteAddr())
+
+	// The incoming Request channel must be serviced.
+	// Discard all global out-of-band Requests.
+	go ssh.DiscardRequests(reqs)
+	// Serve channels until the connection is closed.
+	handleChannels(chans)
+	infoLog.Printf("Connection closed for user: %s from %s", sconn.User(), sconn.RemoteAddr())
 }
