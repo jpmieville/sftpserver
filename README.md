@@ -6,6 +6,7 @@ A lightweight, configurable SFTP server written in Go, designed for testing, int
 
 ## Features
 
+* **Single User, Password Only**: The server accepts exactly one username and password. Public key authentication is not supported (see [Authentication](#authentication)).
 * **Configurable**: Customize listening address, port, credentials, and root directory via command-line flags.
 * **Cross-Platform**: Works on Windows, Linux, and macOS.
 * **Root Directory Jail**: Clients see the root directory as `/` and cannot read or write anything outside of it (see [Root directory confinement](#root-directory-confinement)).
@@ -81,6 +82,16 @@ Once connected, the working directory is `/`, which is the server's root directo
 sftp> put report.txt
 Uploading report.txt to /report.txt
 ```
+
+## Authentication
+
+The server serves a single user, set with `-user` and `-pass`. Password authentication is the only supported method:
+
+* Only one username/password pair is accepted; there is no way to configure additional users.
+* Public key authentication is not supported: client keys (for example `~/.ssh/id_rsa` or an `authorized_keys` file) are ignored, and clients must log in with the password.
+* Keyboard-interactive authentication is not supported either. Most clients fall back to password authentication automatically.
+
+The private key given with `-keyfile` is only the server's **host key**, which clients use to verify the server's identity. It is not used to authenticate clients.
 
 ## Root directory confinement
 
