@@ -1,5 +1,7 @@
 # project-specific ignores
 id_rsa*
+id_ed25519*
+data/
 files/*
 logs/
 key/
@@ -19,7 +21,8 @@ key/
 *.test 
 
 # Code coverage profiles and other test artifacts
-*.out # Go coverage profiles
+# Go coverage profiles
+*.out
 coverage.*
 *.coverprofile
 profile.cov
