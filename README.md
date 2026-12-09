@@ -8,13 +8,15 @@ A lightweight, configurable SFTP server written in Go, designed for testing, int
 
 * **Configurable**: Customize listening address, port, credentials, and root directory via command-line flags.
 * **Cross-Platform**: Works on Windows, Linux, and macOS.
-* **Concurrent Connections**: Handles multiple client connections simultaneously.
+* **Root Directory Jail**: Clients see the root directory as `/` and cannot read or write anything outside of it (see [Root directory confinement](#root-directory-confinement)).
+* **Concurrent Connections**: Each connection is handled in its own goroutine, so several clients can log in and transfer files at the same time.
+* **Handshake Timeout**: A client must complete the SSH handshake and authenticate within 30 seconds, so a stalled or idle connection cannot hold resources indefinitely.
 * **Read-Only Mode**: Optional flag to restrict clients to read operations.
 * **Key Generator**: Includes a tool to generate RSA private/public key pairs.
 
 ## Building
 
-To compile the binaries, run the following commands from the project root:
+Building requires Go 1.25 or later. To compile the binaries, run the following commands from the project root:
 
 ```bash
     go build ./cmd/sftpserver/
@@ -60,7 +62,7 @@ Once you have a private key (default expected is `id_rsa` in the current directo
 * `-port`: Port to listen on (default "2022")
 * `-user`: Username for authentication (default "oracle")
 * `-pass`: Password for authentication. If not provided, a random password will be generated and printed on startup.
-* `-root`: SFTP root directory (default "./in"). The server will create this directory if it doesn't exist.
+* `-root`: SFTP root directory (default "./in"). The server will create this directory if it doesn't exist. Clients are confined to it.
 * `-keyfile`: Path to SSH private key (default "id_rsa")
 * `-R`: Enable read-only server mode (default false)
 * `-e`: Enable debug logging to stderr (default false)
@@ -72,6 +74,26 @@ You can connect using any standard SFTP client.
 ```bash
 sftp -P 2022 oracle@localhost
 ```
+
+Once connected, the working directory is `/`, which is the server's root directory:
+
+```text
+sftp> put report.txt
+Uploading report.txt to /report.txt
+```
+
+## Root directory confinement
+
+All file operations go through Go's [`os.Root`](https://pkg.go.dev/os#Root), which refuses any path that would resolve outside the root directory:
+
+* Paths are resolved relative to the root: `../file.txt` and `/../file.txt` both refer to `file.txt` in the root directory.
+* Absolute local paths such as `/C:/Windows` or `/etc` are not reachable.
+* Symbolic links inside the root cannot be used to escape it.
+
+The following operations are not supported:
+
+* Creating symbolic or hard links, and reading link targets.
+* Changing file ownership (`chown`/`chgrp`). These requests are ignored.
 
 ## Acknowledgements
 
