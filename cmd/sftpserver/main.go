@@ -13,6 +13,7 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"path/filepath"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -26,6 +27,7 @@ var (
 	user        string
 	pass        string
 	keyFile     string
+	rootDir     *os.Root
 	debugStream io.Writer
 	infoLog     *log.Logger
 	errorLog    *log.Logger
@@ -83,11 +85,16 @@ func main() {
 		}
 		infoLog.Printf("Created directory '%s'", sftpRoot)
 	}
-	if err := os.Chdir(sftpRoot); err != nil {
-		errorLog.Fatalf("Failed to change directory to %s: %v", sftpRoot, err)
+	rootDir, err = os.OpenRoot(sftpRoot)
+	if err != nil {
+		errorLog.Fatalf("Failed to open root directory %s: %v", sftpRoot, err)
 	}
-	currentDir, _ := os.Getwd()
-	infoLog.Printf("SFTP root is '%s'", currentDir)
+	defer rootDir.Close()
+	absRoot, err := filepath.Abs(sftpRoot)
+	if err != nil {
+		absRoot = sftpRoot
+	}
+	infoLog.Printf("SFTP root is '%s' (clients are confined to it)", absRoot)
 
 	infoLog.Printf("Read-only server: %v", readOnly)
 	infoLog.Printf("Debug logging: %v", debugStderr)

@@ -52,25 +52,14 @@ func handleChannel(newChannel ssh.NewChannel) {
 		}
 	}(requests)
 
-	serverOptions := []sftp.ServerOption{
-		sftp.WithDebug(debugStream),
-	}
-
 	if readOnly {
-		serverOptions = append(serverOptions, sftp.ReadOnly())
 		fmt.Fprintf(debugStream, "Read-only server\n")
 	} else {
 		fmt.Fprintf(debugStream, "Read write server\n")
 	}
 
-	server, err := sftp.NewServer(
-		channel,
-		serverOptions...,
-	)
-	if err != nil {
-		infoLog.Print(err)
-		return
-	}
+	// The request server confines the session to the SFTP root directory.
+	server := sftp.NewRequestServer(channel, newHandlers(rootDir, readOnly))
 	defer server.Close()
 	if err := server.Serve(); err == io.EOF {
 		server.Close()
